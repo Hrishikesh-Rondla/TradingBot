@@ -81,9 +81,9 @@ def compute_greeks_safe(
 def _candidate_steps(spot_usd: float) -> list[int]:
     if spot_usd < 30_000:
         return [500, 1000, 2000]
-    if spot_usd < 80_000:
+    if spot_usd < 150_000:
         return [1000, 2000, 5000]
-    return [2000, 1000, 5000]
+    return [2000, 5000]
 
 
 def _generate_strikes(spot_usd: float, opt_type: str, step: int, max_moneyness_pct: float = 0.65) -> list[int]:
@@ -128,14 +128,16 @@ class DeribitProxyOptionProvider:
         }
         self._mem_cache: dict[str, dict[str, Any]] = {}
 
-    def _cache_file(self, instrument_name: str, resolution: str) -> Path:
-        return self.cache_dir / f"{instrument_name}_{resolution}.json"
+    def _cache_file(self, cache_key: str) -> Path:
+        return self.cache_dir / f"{cache_key}.json"
 
-    def _get_candles(self, instrument_name: str, start_ms: int, end_ms: int, resolution: str) -> list[dict[str, Any]]:
-        key = f"{instrument_name}_{resolution}"
+    def _get_candles(
+        self, instrument_name: str, start_ms: int, end_ms: int, resolution: str, cache_tag: str = "full"
+    ) -> list[dict[str, Any]]:
+        key = f"{instrument_name}_{resolution}_{cache_tag}"
         if key in self._mem_cache:
             return self._mem_cache[key]["rows"]
-        cf = self._cache_file(instrument_name, resolution)
+        cf = self._cache_file(key)
         if cf.exists():
             data = json.loads(cf.read_text(encoding="utf-8"))
             self._mem_cache[key] = data
@@ -177,8 +179,9 @@ class DeribitProxyOptionProvider:
         if exp_ms <= dec_ms:
             return None
 
-        # Fetch 1D first (cheap cache check for existence + entry-day liquidity).
-        d_rows = self._get_candles(instrument_name, dec_ms - 86_400_000, exp_ms + 3_600_000, "1D")
+        # Fetch full 1D lifetime once per contract (covers any repeated signal targeting the same expiry).
+        d_start_ms = min(dec_ms - 86_400_000, exp_ms - 40 * 86_400_000)
+        d_rows = self._get_candles(instrument_name, d_start_ms, exp_ms + 3_600_000, "1D", cache_tag="full")
         if not d_rows:
             return None
         # Check volume in the 24h bar starting at or immediately after decision_utc (strictly entry day).
@@ -189,7 +192,10 @@ class DeribitProxyOptionProvider:
 
         # Prefer next available 60m candle open strictly >= decision_utc within next 6h (4h for 1d options).
         max_wait_h = 4 if (expiry_utc - decision_utc).total_seconds() <= 1.5 * 86_400 else 6
-        h_rows = self._get_candles(instrument_name, dec_ms, min(exp_ms, dec_ms + max_wait_h * 3_600_000), "60")
+        h_tag = decision_utc.strftime("%Y%m%d%H")
+        h_rows = self._get_candles(
+            instrument_name, dec_ms, min(exp_ms, dec_ms + max_wait_h * 3_600_000), "60", cache_tag=h_tag
+        )
         valid_h = [r for r in h_rows if r["time_ms"] >= dec_ms and r["open"] > 0.0 and r["volume"] > 0.0]
         if valid_h:
             first = min(valid_h, key=lambda r: r["time_ms"])

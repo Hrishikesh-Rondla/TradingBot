@@ -30,9 +30,9 @@ costs:
   spreads_pct: [0.01, 0.03, 0.05]   # 1%, 3%, 5% round-trip/half-spread modeling clarified before backtest
 
 tax:
-  slab_rate_pct: 0.30               # placeholder business-income slab rate; confirm your marginal slab before Deliverable 2
-  crypto_vda_rate_pct: 0.30         # harsher case: 30% flat tax, no loss set-off
-  cess_pct_note: 0.04               # 4% health & education cess sensitivity to confirm
+  slab_rate_pct: 0.0                # student below taxable slab; options treated as business income (0% slab requested by user)
+  crypto_vda_rate_pct: 0.30         # harsher locked PASS_CRITERIA case: 30% flat tax, no loss set-off (never loosened)
+  cess_pct_note: 0.04               # 4% health & education cess sensitivity on positive tax
 
 data:
   coindcx:
