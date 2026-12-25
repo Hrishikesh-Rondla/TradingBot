@@ -1,0 +1,28 @@
+# Secrets & local config
+.env
+*.env
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# Downloaded market data caches and local quote/paper logs
+data/raw/
+data/processed/
+quotes.csv
+paper_trades.csv
+logs/
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
